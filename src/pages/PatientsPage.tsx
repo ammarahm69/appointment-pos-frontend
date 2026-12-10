@@ -1,0 +1,24 @@
+import { useState, type FormEvent } from "react";
+import { Modal } from "../components/Modal";
+import { useAuth } from "../context/AuthContext";
+import { useCreatePatient, usePatients, useUpdatePatient } from "../services/queries";
+import type { Patient } from "../types";
+import { EmptyState, ErrorState, LoadingState, PageHeader } from "./shared";
+
+const blank = { firstName: "", lastName: "", phone: "", email: "", dateOfBirth: "", gender: "", notes: "" };
+
+export function PatientsPage() {
+  const { user } = useAuth();
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<Patient | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(blank);
+  const patients = usePatients(search);
+  const create = useCreatePatient();
+  const update = useUpdatePatient();
+  const canEdit = user?.role === "ADMIN" || user?.role === "RECEPTIONIST";
+  const openCreate = () => { setEditing(null); setForm(blank); setShowForm(true); };
+  const openEdit = (patient: Patient) => { setEditing(patient); setForm({ firstName: patient.firstName, lastName: patient.lastName, phone: patient.phone, email: patient.email ?? "", dateOfBirth: patient.dateOfBirth?.slice(0, 10) ?? "", gender: patient.gender ?? "", notes: patient.notes ?? "" }); setShowForm(true); };
+  const submit = async (event: FormEvent) => { event.preventDefault(); if (editing) await update.mutateAsync({ id: editing.id, ...form, dateOfBirth: form.dateOfBirth || null }); else await create.mutateAsync({ ...form, dateOfBirth: form.dateOfBirth || null }); setShowForm(false); };
+  return <><PageHeader eyebrow="PATIENT DIRECTORY" title="Patients" description="Keep patient contact details organized and ready for every visit." action={canEdit && <button className="primary-button" onClick={openCreate}>＋ Add patient</button>} /><div className="toolbar"><div className="search-box"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name or phone" /></div><span className="toolbar-count">{patients.data?.total ?? 0} patients</span></div>{patients.isLoading ? <LoadingState /> : patients.isError ? <ErrorState /> : <section className="card table-card">{patients.data?.items.length ? <div className="data-table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Phone</th><th>Email</th><th>Added</th><th /></tr></thead><tbody>{patients.data.items.map((patient) => <tr key={patient.id}><td><div className="table-person"><span className="avatar avatar-soft">{patient.firstName[0]}{patient.lastName[0]}</span><div><strong>{patient.firstName} {patient.lastName}</strong><small>{patient.gender || "Patient"}</small></div></div></td><td>{patient.phone}</td><td>{patient.email || <span className="muted">Not provided</span>}</td><td>{new Date(patient.createdAt).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</td><td>{canEdit && <button className="row-action" onClick={() => openEdit(patient)}>Edit</button>}</td></tr>)}</tbody></table></div> : <EmptyState title="No patients found" description={search ? "Try a different search term." : "Register your first patient to get started."} />}</section>}{showForm && <Modal title={editing ? "Edit patient" : "Register patient"} onClose={() => setShowForm(false)}><form className="form-grid" onSubmit={submit}><label>First name<input value={form.firstName} onChange={(event) => setForm({ ...form, firstName: event.target.value })} required /></label><label>Last name<input value={form.lastName} onChange={(event) => setForm({ ...form, lastName: event.target.value })} required /></label><label>Phone number<input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="+92…" required /></label><label>Email <span className="optional">optional</span><input type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label><label>Date of birth <span className="optional">optional</span><input type="date" value={form.dateOfBirth} onChange={(event) => setForm({ ...form, dateOfBirth: event.target.value })} /></label><label>Gender <span className="optional">optional</span><select value={form.gender} onChange={(event) => setForm({ ...form, gender: event.target.value })}><option value="">Prefer not to say</option><option>Female</option><option>Male</option><option>Other</option></select></label><label className="full-span">Notes <span className="optional">optional</span><textarea value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={3} /></label><div className="modal-actions full-span"><button type="button" className="secondary-button" onClick={() => setShowForm(false)}>Cancel</button><button className="primary-button" disabled={create.isPending || update.isPending}>{editing ? "Save changes" : "Register patient"}</button></div></form></Modal>}</>;
+}
